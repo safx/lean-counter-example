@@ -56,27 +56,31 @@ theorem update_preserves_valid (s : State) (a : Action) (h : Valid s) : Valid (u
 -- ==========================================
 def indexHtml : String :=
 "<!DOCTYPE html>
-<html lang='ja'>
+<html lang='en'>
 <head>
   <meta charset='UTF-8'>
   <title>Verified Lean Counter</title>
   <style>
     body { font-family: sans-serif; max-width: 400px; margin: 40px auto; text-align: center; }
     .box { border: 1px solid #ccc; padding: 16px; margin: 12px 0; border-radius: 8px; }
+    .box div { margin-bottom: 0.5rem; }
+    .box strong { font-size: 2rem; }
     button { font-size: 1.1rem; padding: 6px 14px; margin: 0 4px; cursor: pointer; }
   </style>
 </head>
 <body>
-  <h2>Lean 4 証明済みカウンター</h2>
-  <p>制約: 0 &le; count_1 &le; count_2</p>
+  <h2>Verified Lean 4 Counter</h2>
+  <p>Invariant: 0 &le; count_1 &le; count_2</p>
   <div class='box'>
-    <div>count_1: <strong id='c1'>0</strong></div>
+    <div>count_1</div>
     <button onclick=\"send('decrement_1')\">-</button>
+    <strong id='c1'>0</strong>
     <button onclick=\"send('increment_1')\">+</button>
   </div>
   <div class='box'>
-    <div>count_2: <strong id='c2'>0</strong></div>
+    <div>count_2</div>
     <button onclick=\"send('decrement_2')\">-</button>
+    <strong id='c2'>0</strong>
     <button onclick=\"send('increment_2')\">+</button>
   </div>
   <script>
@@ -86,7 +90,7 @@ def indexHtml : String :=
       document.getElementById('c1').textContent = data.count_1;
       document.getElementById('c2').textContent = data.count_2;
     }
-    send('state'); // 初期表示の取得
+    send('state'); // fetch the initial state
   </script>
 </body>
 </html>"
