@@ -1,8 +1,7 @@
-import Std.Async.TCP
-import Std.Net.Addr
+import Std.Http
 
 open Std.Async
-open Std.Net
+open Std.Http
 
 -- ==========================================
 -- 1. 証明済みのドメインロジック（そのまま使用）
@@ -96,19 +95,10 @@ def indexHtml : String :=
 </html>"
 
 -- ==========================================
--- 3. HTTPレスポンス生成とルーティング
+-- 3. ルーティングと HTTP サーバー（Std.Http）
 -- ==========================================
 def stateToJson (s : State) : String :=
   s!"\{\"count_1\": {s.count_1}, \"count_2\": {s.count_2}}"
-
-def httpResponse (status : String) (contentType : String) (body : String) : ByteArray :=
-  let res :=
-    s!"HTTP/1.1 {status}\r\n" ++
-    s!"Content-Type: {contentType}; charset=utf-8\r\n" ++
-    s!"Content-Length: {body.utf8ByteSize}\r\n" ++
-    "Connection: close\r\n\r\n" ++
-    body
-  res.toUTF8
 
 def parseAction (path : String) : Option Action :=
   match path with
@@ -118,48 +108,30 @@ def parseAction (path : String) : Option Action :=
   | "/api/decrement_2" => some .decrement_2
   | _                  => none
 
-def handleClient (stateRef : IO.Ref State) (client : TCP.Socket.Client) : Async Unit := do
-  match ← client.recv? 4096 with
-  | none =>
-    pure ()
-  | some bytes =>
-    let req := String.fromUTF8! bytes
-    let firstLine := (req.splitOn "\r\n").headD ""
-    let parts := firstLine.splitOn " "
-    let path := parts.getD 1 "/"
+structure CounterHandler where
+  stateRef : IO.Ref State
 
-    let responseBytes ←
-      if path == "/" then
-        pure (httpResponse "200 OK" "text/html" indexHtml)
-      else if path.startsWith "/api/" then
-        let newState ← match parseAction path with
-          | some act =>
-            stateRef.modifyGet fun s =>
-              let next := update s act
-              (next, next)
-          | none =>
-            stateRef.get
-        pure (httpResponse "200 OK" "application/json" (stateToJson newState))
-      else
-        pure (httpResponse "404 Not Found" "text/plain" "Not Found")
-
-    client.send responseBytes
-    client.shutdown
-
-def tcpServer (stateRef : IO.Ref State) : Async Unit := do
-  let server ← TCP.Socket.Server.mk
-  let addr := SocketAddress.v4 { addr := IPv4Addr.ofParts 127 0 0 1, port := 8080 }
-  server.bind addr
-  server.listen 128
-  IO.println "Server running at http://127.0.0.1:8080"
-
-  while true do
-    let client ← server.accept
-    -- Async.background の代わりに MonadAsync.async を使用
-    let _ ← async (handleClient stateRef client)
+instance : Server.Handler CounterHandler where
+  onRequest self req := do
+    let path := toString req.line.uri.path
+    if path == "/" then
+      Response.ok |>.html indexHtml
+    else if path.startsWith "/api/" then
+      let newState ← match parseAction path with
+        | some act =>
+          self.stateRef.modifyGet fun s =>
+            let next := update s act
+            (next, next)
+        | none =>
+          self.stateRef.get
+      Response.ok |>.json (stateToJson newState)
+    else
+      Response.notFound |>.text "Not Found"
 
 def main : IO Unit := do
   let stateRef ← IO.mkRef { count_1 := 0, count_2 := 0 }
-  let task ← (tcpServer stateRef).toIO
-  -- BaseIO (Except IO.Error Unit) を IO Unit に変換して待機
-  IO.ofExcept (← IO.wait task)
+  Async.block do
+    let addr : Std.Net.SocketAddress := .v4 ⟨.ofParts 127 0 0 1, 8080⟩
+    let server ← Server.serve addr (CounterHandler.mk stateRef)
+    IO.println "Server running at http://127.0.0.1:8080"
+    server.waitShutdown

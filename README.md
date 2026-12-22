@@ -11,7 +11,7 @@ The app has two counters, `count_1` and `count_2`, and keeps the invariant `0 â‰
 - `increment_2`: adds 1 to `count_2`
 - `decrement_2`: subtracts 1 from `count_2`, but never below `count_1`
 
-The server and the HTML frontend are written in Lean as well, using `Std.Async` TCP sockets that ship with Lean.
+The server and the HTML frontend are written in Lean as well, using `Std.Http`, the HTTP/1.1 server library that ships with Lean (4.31.0 and later).
 
 ## What is proved
 
